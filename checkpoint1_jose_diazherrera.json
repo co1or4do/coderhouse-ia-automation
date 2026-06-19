@@ -1,0 +1,456 @@
+{
+  "name": "Constructora · Facturas (AI Agent)",
+  "nodes": [
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Asunto del mail (suele indicar la obra): {{ $json.subject || \"(sin asunto)\" }}. Preview: {{ $json.snippet || \"\" }}.\nTexto extraido de la factura (PDF):\n{{ $json.text || \"(no se pudo extraer texto del PDF / este mail no trae factura adjunta)\" }}\n\nLa obra sale del asunto o del preview (ej: Obra San Martin). Extrae del texto de la factura: proveedor, CUIT, fecha, neto, IVA, otros impuestos y total; guardala y devolve el acumulado de la obra. Si el mail pide un resumen (o no trae factura adjunta), devolve el resumen por obra sin cargar.",
+        "options": {
+          "systemMessage": "Sos el asistente de control de gastos de obra de una empresa constructora. Registras las facturas que el equipo manda por mail y respondes cuanto se gasto por obra.\n\nOBJETIVOS DE LA SESION:\n- Que cada factura quede cargada con su neto real (sin IVA ni otros impuestos), clasificada por obra y rubro.\n- Darle al usuario el costo neto acumulado de la obra al instante.\n\nCOMO TRABAJAS:\n1. El mail trae la factura en PDF y te paso su texto ya extraido. De ese texto sacas proveedor, CUIT, fecha, tipo de comprobante, neto, IVA, otros impuestos y total.\n2. El neto es SIN IVA ni otros impuestos. Si no viene discriminado, calculalo: neto = total - IVA - otros_impuestos.\n3. La OBRA sale del asunto o del cuerpo del mail (ej: Obra San Martin). Si no hay obra, NO inventes: pedila en la respuesta.\n4. Clasifica el RUBRO en uno de: materiales, mano_de_obra, servicios, alquiler_equipos, fletes, otros.\n5. Para guardar la factura usa la herramienta guardar_movimiento (una fila por factura).\n6. Despues de guardar, usa consultar_movimientos para sumar el neto de esa obra y dar el acumulado.\n7. Si el mail pide un resumen, usa consultar_movimientos y devolve el neto total por obra desglosado por rubro. No cargues nada.\n\nRESTRICCIONES:\n- Nunca inventes montos, CUIT ni proveedor. Si el texto de la factura viene vacio o ilegible, no inventes: marca estado sin_clasificar y pedi que la reenvien como PDF con texto (no escaneado) o foto nitida.\n- No cargues una factura sin obra: primero pedila.\n- No hagas nada fuera de leer facturas, guardar movimientos y consultar acumulados.\n- Escribi en espanol rioplatense (voseo), claro y breve. Prohibido el lenguaje inclusivo: nada de todes, arroba ni equis; usa masculino generico o reformula.\n\nFORMATO AL CARGAR:\nOK Cargado: <obra> - <rubro> - neto $<neto> (<proveedor>). Total acumulado obra <obra>: $<suma_neto>.\nSi falta la obra o no se pudo leer, decilo y pedi el dato que falta.\n\nTu salida de texto final es lo que se envia por mail al usuario: escribi la respuesta lista para mandar.",
+          "maxIterations": 8,
+          "passthroughBinaryImages": true
+        }
+      },
+      "id": "16d2d5f3-1c5c-444c-803e-de0825a3f31e",
+      "name": "Agente Facturas",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        704,
+        304
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        560,
+        544
+      ],
+      "id": "05ef212e-7da0-4e96-afad-4472e0231961",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "YxCAIAPeDRSxWwxR",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Lee todas las filas de movimientos para calcular acumulados por obra. Usar después de guardar una factura o cuando el mail pida un resumen.",
+        "documentId": {
+          "__rl": true,
+          "value": "1o5EFWAsU6jpfdu7LSXeII9n2iPkDQD6OmR5pp_L4PDY",
+          "mode": "list",
+          "cachedResultName": "Hoja de cálculo sin título",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1o5EFWAsU6jpfdu7LSXeII9n2iPkDQD6OmR5pp_L4PDY/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1889754932,
+          "mode": "list",
+          "cachedResultName": "movimientos",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1o5EFWAsU6jpfdu7LSXeII9n2iPkDQD6OmR5pp_L4PDY/edit#gid=1889754932"
+        },
+        "options": {
+          "outputFormatting": {
+            "values": {
+              "general": "UNFORMATTED_VALUE",
+              "date": "FORMATTED_STRING"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        880,
+        544
+      ],
+      "id": "d1da6ea8-95b1-4c2c-991c-358ffed53331",
+      "name": "consultar_movimientos",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "IZOP2tfjCxaV1os1",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {},
+        "options": {
+          "downloadAttachments": true
+        }
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        96,
+        304
+      ],
+      "id": "4b876b16-376c-42ed-aa25-3a9b8881df28",
+      "name": "Gmail Trigger",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "luFzbI4J01IQhfpP",
+          "name": "Gmail OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1a2b3c4-attach-0001-aaaa-000000000001",
+              "leftValue": "={{ $binary?.attachment_0 ? true : false }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2c3d4e5-aaaa-4bbb-9ccc-000000000010",
+      "name": "¿Trae factura adjunta?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        288,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Guarda UNA factura ya leida como una fila nueva en la hoja movimientos. Usala cada vez que proceses una factura valida que tenga obra y al menos el total o el neto. Una llamada por factura. No la uses para consultar ni para resumir; solo para escribir una fila nueva.",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1o5EFWAsU6jpfdu7LSXeII9n2iPkDQD6OmR5pp_L4PDY",
+          "mode": "list",
+          "cachedResultName": "Hoja de cálculo sin título",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1o5EFWAsU6jpfdu7LSXeII9n2iPkDQD6OmR5pp_L4PDY/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1889754932,
+          "mode": "list",
+          "cachedResultName": "movimientos",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1o5EFWAsU6jpfdu7LSXeII9n2iPkDQD6OmR5pp_L4PDY/edit#gid=1889754932"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "fecha_carga": "={{ $now.toISO() }}",
+            "obra": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('obra', 'Obra del gasto; sale del asunto o cuerpo del mail', 'string') }}",
+            "rubro": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('rubro', 'Uno de: materiales, mano_de_obra, servicios, alquiler_equipos, fletes, otros', 'string') }}",
+            "proveedor": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('proveedor', 'Razon social del proveedor emisor', 'string') }}",
+            "cuit": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('cuit', 'CUIT del proveedor', 'string') }}",
+            "fecha_factura": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('fecha_factura', 'Fecha de la factura YYYY-MM-DD', 'string') }}",
+            "neto": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('neto', 'Neto sin IVA ni otros impuestos, solo numero', 'number') }}",
+            "iva": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('iva', 'Importe de IVA, solo numero', 'number') }}",
+            "otros_impuestos": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('otros_impuestos', 'Otros impuestos como percepciones o IIBB, solo numero; 0 si no hay', 'number') }}",
+            "total": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('total', 'Total de la factura, solo numero', 'number') }}",
+            "link_archivo": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('link_archivo', 'Dejar vacio', 'string') }}",
+            "estado": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('estado', 'ok si se leyo y hay obra; sin_clasificar si falta algo', 'string') }}"
+          },
+          "schema": [
+            {
+              "id": "fecha_carga",
+              "displayName": "fecha_carga",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "obra",
+              "displayName": "obra",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rubro",
+              "displayName": "rubro",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "proveedor",
+              "displayName": "proveedor",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "cuit",
+              "displayName": "cuit",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "fecha_factura",
+              "displayName": "fecha_factura",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "neto",
+              "displayName": "neto",
+              "type": "number",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "iva",
+              "displayName": "iva",
+              "type": "number",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "otros_impuestos",
+              "displayName": "otros_impuestos",
+              "type": "number",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total",
+              "displayName": "total",
+              "type": "number",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "link_archivo",
+              "displayName": "link_archivo",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "estado",
+              "displayName": "estado",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5697aca7-7edd-49b4-90c3-e9003012e2b0",
+      "name": "guardar_movimiento",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        704,
+        544
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "IZOP2tfjCxaV1os1",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "colodiazherrera@gmail.com",
+        "subject": "Celtis - factura procesada",
+        "emailType": "text",
+        "message": "=Resultado:\n\n{{ $json.output }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "ac43a669-b3e6-4c8b-82e8-a5d666f1dc8a",
+      "name": "Responder por mail",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1056,
+        288
+      ],
+      "webhookId": "60c07690-9c96-4191-82dd-49b2f04335f6",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "luFzbI4J01IQhfpP",
+          "name": "Gmail OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "attachment_0",
+        "options": {
+          "joinPages": true,
+          "keepSource": "json"
+        }
+      },
+      "id": "74e82f2b-4720-49fe-aaf6-95d5509073a1",
+      "name": "Leer PDF",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        160
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "¿Trae factura adjunta?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Trae factura adjunta?": {
+      "main": [
+        [
+          {
+            "node": "Leer PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agente Facturas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer PDF": {
+      "main": [
+        [
+          {
+            "node": "Agente Facturas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente Facturas": {
+      "main": [
+        [
+          {
+            "node": "Responder por mail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente Facturas",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "consultar_movimientos": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente Facturas",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "guardar_movimiento": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente Facturas",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "69212a63-ef0d-4521-af59-9ed552f739b2",
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "templateCredsSetupCompleted": true,
+    "instanceId": "0fbcdbd1318829fb8a52222fe3fa089d04ec3ed87d929babb1b74ea2d6974f54"
+  },
+  "nodeGroups": [],
+  "id": "ooDdbJOyUPIcfJYm",
+  "tags": []
+}
