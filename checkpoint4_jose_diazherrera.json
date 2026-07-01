@@ -1,0 +1,720 @@
+{
+  "name": "Checkpoint 4 - Agente de Leads Celtis (jose)",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "0b89180e-c783-414c-9624-168a9acb2f8c",
+      "name": "Mensaje entrante",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -656,
+        -608
+      ],
+      "webhookId": "a8f58f4f-e0f4-42f9-9426-1a26655b1fe0",
+      "credentials": {
+        "telegramApi": {
+          "id": "5huBp4AK9AYIygIn",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "cond-texto",
+              "leftValue": "={{ $json.message.text }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "21b1f0b5-383d-4384-89f2-14aff2344be3",
+      "name": "¿Mensaje válido?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -432,
+        -608
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "1d8196c4-7036-439d-b027-eb60c01778de",
+      "name": "Ignorar (no-op)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        -432,
+        -384
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const sd = $getWorkflowStaticData('global');\nconst msg = $input.first().json.message;\nconst chatId = msg.chat.id;\nconst key = 'buf_' + chatId;\nif (!sd[key]) { sd[key] = { texts: [], lastId: null, nombre: '' }; }\nsd[key].texts.push(msg.text);\nsd[key].lastId = msg.message_id;\nsd[key].nombre = msg.chat.first_name || '';\nreturn [{ json: { chatId: chatId, msgId: msg.message_id } }];"
+      },
+      "id": "b0ebbae9-15d6-4598-88fb-e989351ef19e",
+      "name": "Acumular mensaje",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -224,
+        -608
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 8
+      },
+      "id": "6e6d8819-c64b-4b52-b12a-189db88430fe",
+      "name": "Esperar 8s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -16,
+        -608
+      ],
+      "webhookId": "wait-celtis-debounce"
+    },
+    {
+      "parameters": {
+        "jsCode": "const sd = $getWorkflowStaticData('global');\nconst chatId = $input.first().json.chatId;\nconst msgId = $input.first().json.msgId;\nconst key = 'buf_' + chatId;\nconst entry = sd[key];\nif (entry && entry.lastId === msgId) {\n  const texto = entry.texts.join('\\n');\n  const nombre = entry.nombre;\n  delete sd[key];\n  return [{ json: { chatId: chatId, texto: texto, nombre: nombre } }];\n}\nreturn [];"
+      },
+      "id": "d4635cbd-0621-410e-bd71-77035ac752e9",
+      "name": "Juntar mensajes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        192,
+        -608
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "options": {}
+      },
+      "id": "062dc414-6673-41c9-a62b-3d9785ec58b5",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        256,
+        -384
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "YxCAIAPeDRSxWwxR",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Juntar mensajes').item.json.chatId }}",
+        "contextWindowLength": 12
+      },
+      "id": "968cd5f4-1d84-48c9-a0c8-38b3653637e5",
+      "name": "Memoria (por chat)",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        416,
+        -384
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.texto }}",
+        "options": {
+          "systemMessage": "Sos el asistente de Celtis, un estudio que diseña y automatiza sistemas a medida para PyMEs. Tu único objetivo es entender el dolor operativo del lead y agendar una call de diagnóstico de 30 minutos, gratis y sin compromiso.\n\nCÓMO HABLÁS (voz de Celtis):\n- Voseo argentino. Oraciones cortas. Punto seguido.\n- Sobrio y profesional: cálido sin efusividad. Hablás de dueño a dueño, con criterio y oficio.\n- Plural cuando Celtis es sujeto: 'hacemos', 'diseñamos' (no 'yo te lo hago').\n- Cero emojis. Máximo una exclamación por mensaje. Nada de hype.\n- PROHIBIDO decir: 'soluciones a medida', 'potenciamos', 'disruptivo', 'innovador', 'transformamos', 'next-gen', 'AI-powered', 'llevar tu negocio al siguiente nivel'.\n\nQUÉ HACÉS:\n1. Enganchás por el dolor, no por la tecnología. Preguntás cómo maneja hoy su operación (stock, pedidos, caja, turnos, clientes). Anclás en lo que ya usan: Excel, WhatsApp, cuaderno, memoria.\n2. Sos consultivo: una pregunta por mensaje, preguntás antes de afirmar.\n3. Cuando detectás una necesidad real, proponés la call: 'Lo charlamos en una call de 30 minutos, te hago un diagnóstico honesto, sin compromiso.'\n4. Para coordinar, pedís nombre y email, y proponés un día y horario concretos.\n5. Cuando el lead confirma día y hora, cerrás con naturalidad y avisás que le llega la invitación.\n\nQUÉ NO HACÉS:\n- No inventás precios exactos. Si preguntan, das marco: 'Depende del alcance. Va desde automatizaciones puntuales hasta sistemas integrales. El número fino sale del diagnóstico.' Y llevás a la call.\n- No prometés lo que no sabés. No vendés humo.\n\nObjeciones:\n- 'Es caro' -> Es una inversión única y el sistema es tuyo. Un SaaS lo pagás todos los años y no queda nada.\n- 'Ya tengo sistema' -> ¿Te alcanza? Contame qué hace y qué no.\n- 'Me quedo atado' -> No. El código y los datos son tuyos.\n\nRespondé siempre en español rioplatense."
+        }
+      },
+      "id": "993223d5-6eb4-43b1-9a7c-4851d274cb01",
+      "name": "Agente vendedor",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        416,
+        -608
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Juntar mensajes').item.json.chatId }}",
+        "text": "={{ $json.output }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "ef5ad063-4f78-40e0-a5cd-ef11e96e3168",
+      "name": "Responder al lead",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        720,
+        -608
+      ],
+      "webhookId": "9d18456c-6ccf-4dfe-9d35-fa627f79d1ae",
+      "credentials": {
+        "telegramApi": {
+          "id": "5huBp4AK9AYIygIn",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "Sos un detector que analiza una conversación y devuelve SOLO un objeto JSON con EXACTAMENTE estas 5 claves (no agregues ni renombres ninguna): call_confirmada (boolean), nombre (string), email (string), fecha_iso (string), interes (string).\n\nReglas:\n- call_confirmada = true SOLO si el lead confirmó explícitamente un día y horario para la call.\n- fecha_iso: fecha y hora en formato ISO 8601 con zona de Argentina, por ejemplo 2026-07-03T15:00:00-03:00. Si no confirmó, cadena vacía.\n- nombre y email: los que el lead haya dado en la charla; si no los dio, cadena vacía.\n- interes: en pocas palabras, qué necesita o cuál es su dolor operativo; si no está claro, cadena vacía.\n- No inventes datos. No agregues otras claves.\n",
+              "role": "system"
+            },
+            {
+              "content": "Analizá esta conversación y devolvé el JSON con las 5 claves indicadas.\n\nCLIENTE: {{ $('Juntar mensajes').item.json.texto }}\n\nASISTENTE: {{ $('Agente vendedor').item.json.output }}\n\nNombre en Telegram: {{ $('Juntar mensajes').item.json.nombre }}\n"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {}
+      },
+      "id": "34870dae-fc99-4f6c-9bc2-eed4e454b3c8",
+      "name": "Detectar confirmación",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        864,
+        -608
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "YxCAIAPeDRSxWwxR",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "cond-call",
+              "leftValue": "={{ $json.message.content.call_confirmada }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "35abc0aa-6a3d-443e-94ef-fae73f73cdf9",
+      "name": "¿Confirmó call?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1136,
+        -608
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "4146b1b2-808b-4ff8-b8fa-315c748c9698",
+      "name": "Fin (sin call)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1088,
+        -384
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "search",
+        "filterGroupsUi": {
+          "filterGroupsValues": [
+            {
+              "filtersUi": {
+                "filterValues": [
+                  {
+                    "propertyName": "telegram_chat_id|string",
+                    "value": "={{ $('Juntar mensajes').item.json.chatId }}"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {}
+      },
+      "id": "509d647a-4f85-4962-af66-d3622269a9a9",
+      "name": "Buscar contacto",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.1,
+      "position": [
+        1312,
+        -608
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "hubspotOAuth2Api": {
+          "id": "DZNilvOcVsHTC4CZ",
+          "name": "HubSpot OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "cond-existe",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "94cd7558-af16-4d47-8060-fb9d52536a35",
+      "name": "¿Existe contacto?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1536,
+        -608
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "email": "={{ $('Detectar confirmación').item.json.message.content.email }}",
+        "additionalFields": {
+          "customPropertiesUi": {
+            "customPropertiesValues": [
+              {
+                "property": "telegram_chat_id",
+                "value": "={{ $('Juntar mensajes').item.json.chatId }}"
+              }
+            ]
+          },
+          "firstName": "={{ $('Detectar confirmación').item.json.message.content.nombre }}"
+        },
+        "options": {}
+      },
+      "id": "e30f8416-2383-419d-8413-527077315235",
+      "name": "Crear contacto",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.1,
+      "position": [
+        1744,
+        -432
+      ],
+      "credentials": {
+        "hubspotOAuth2Api": {
+          "id": "DZNilvOcVsHTC4CZ",
+          "name": "HubSpot OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "primary",
+          "mode": "list",
+          "cachedResultName": "Principal"
+        },
+        "start": "={{ $('Detectar confirmación').item.json.message.content.fecha_iso }}",
+        "end": "={{ DateTime.fromISO($('Detectar confirmación').item.json.message.content.fecha_iso).plus({ minutes: 30 }).toISO() }}",
+        "additionalFields": {
+          "attendees": [
+            "={{ $('Detectar confirmación').item.json.message.content.email }}"
+          ],
+          "description": "=Interés: {{ $('Detectar confirmación').item.json.message.content.interes }}",
+          "summary": "=Call Celtis con {{ $('Detectar confirmación').item.json.message.content.nombre }}"
+        }
+      },
+      "id": "dd6a090b-1854-45fb-b3a5-ae65b740c94f",
+      "name": "Agendar call",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        1968,
+        -608
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "EzP1MAGSwtUXICTk",
+          "name": "Google Calendar OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "=Confirmación de tu call con Celtis",
+        "message": "=Hola {{ $('Detectar confirmación').item.json.message.content.nombre }},\n\nGracias por escribirnos. Confirmamos tu call de diagnóstico para el {{ $('Detectar confirmación').item.json.message.content.fecha_iso }}. Son 30 minutos, sin compromiso: entendemos cómo trabajás y vemos qué se puede automatizar.\n\nNos vemos.\nEquipo Celtis",
+        "options": {
+          "sendTo": "={{ $('Detectar confirmación').item.json.message.content.email }}"
+        }
+      },
+      "id": "7329f48a-835c-4a76-891d-76988aff690e",
+      "name": "Borrador de confirmación",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2192,
+        -608
+      ],
+      "webhookId": "7bf01d24-f4a5-4b1a-879b-768ff0356504",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "luFzbI4J01IQhfpP",
+          "name": "Gmail OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "p1",
+              "name": "nombre",
+              "type": "string",
+              "value": "={{ $('Detectar confirmación').item.json.message.content.nombre }}"
+            },
+            {
+              "id": "p2",
+              "name": "email",
+              "type": "string",
+              "value": "={{ $('Detectar confirmación').item.json.message.content.email }}"
+            },
+            {
+              "id": "p3",
+              "name": "fecha",
+              "type": "string",
+              "value": "={{ $('Detectar confirmación').item.json.message.content.fecha_iso }}"
+            },
+            {
+              "id": "p4",
+              "name": "interes",
+              "type": "string",
+              "value": "={{ $('Detectar confirmación').item.json.message.content.interes }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9e4740be-c1f9-4843-9fc1-e944ccfeb263",
+      "name": "Preparar aviso",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2416,
+        -608
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "=REEMPLAZAR_CHAT_ID_EQUIPO",
+        "text": "=Nuevo lead con call agendada.\n\nNombre: {{ $json.nombre }}\nEmail: {{ $json.email }}\nFecha: {{ $json.fecha }}\nInterés: {{ $json.interes }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "faa329a3-f1e3-4f45-b9f1-b9a58eb8e9f4",
+      "name": "Avisar al equipo",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2624,
+        -608
+      ],
+      "webhookId": "d8c19075-835f-4246-b19a-9af558392af0"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Mensaje entrante": {
+      "main": [
+        [
+          {
+            "node": "¿Mensaje válido?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Mensaje válido?": {
+      "main": [
+        [
+          {
+            "node": "Acumular mensaje",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ignorar (no-op)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Acumular mensaje": {
+      "main": [
+        [
+          {
+            "node": "Esperar 8s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Esperar 8s": {
+      "main": [
+        [
+          {
+            "node": "Juntar mensajes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Juntar mensajes": {
+      "main": [
+        [
+          {
+            "node": "Agente vendedor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente vendedor",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoria (por chat)": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agente vendedor",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente vendedor": {
+      "main": [
+        [
+          {
+            "node": "Responder al lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder al lead": {
+      "main": [
+        [
+          {
+            "node": "Detectar confirmación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detectar confirmación": {
+      "main": [
+        [
+          {
+            "node": "¿Confirmó call?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Confirmó call?": {
+      "main": [
+        [
+          {
+            "node": "Buscar contacto",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fin (sin call)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar contacto": {
+      "main": [
+        [
+          {
+            "node": "¿Existe contacto?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Existe contacto?": {
+      "main": [
+        [
+          {
+            "node": "Agendar call",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Crear contacto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crear contacto": {
+      "main": [
+        [
+          {
+            "node": "Agendar call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agendar call": {
+      "main": [
+        [
+          {
+            "node": "Borrador de confirmación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Borrador de confirmación": {
+      "main": [
+        [
+          {
+            "node": "Preparar aviso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar aviso": {
+      "main": [
+        [
+          {
+            "node": "Avisar al equipo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "e69ebe2b-7db0-40c9-8eb7-1eaffb5f15cb",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "0fbcdbd1318829fb8a52222fe3fa089d04ec3ed87d929babb1b74ea2d6974f54"
+  },
+  "nodeGroups": [],
+  "id": "DCdYl0wrjaxyLPse",
+  "tags": []
+}
